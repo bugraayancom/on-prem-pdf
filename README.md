@@ -1,36 +1,98 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PDF Düzenleyici — Kurumsal
 
-## Getting Started
+Kurum içi (on-premise) PDF düzenleme web uygulaması. Personel, tarayıcıdan
+erişerek PDF dosyalarını düzenler. **Sayfa işlemleri, açıklama/imza, form ve OCR
+tamamen tarayıcıda çalışır; bu belgeler sunucuya veya internete gönderilmez.**
+Yalnızca Office→PDF dönüştürme sunucuda (kurum ağında) yapılır.
 
-First, run the development server:
+## Özellikler
+
+| Araç | Sayfa | Durum | Çalışma yeri |
+|------|-------|-------|--------------|
+| Sayfa düzenle (birleştir / böl / sırala / döndür / sil) | `/duzenle` | ✅ | Tarayıcı |
+| Açıklama & İmza (metin, vurgu, el imzası) | `/isaretle` | ✅ | Tarayıcı |
+| Form doldurma (AcroForm) | `/form` | ✅ | Tarayıcı |
+| Metne çevir (OCR — Türkçe + İngilizce) | `/ocr` | ✅ | Tarayıcı |
+| Resimden PDF (JPG/PNG → PDF) | `/resimden-pdf` | ✅ | Tarayıcı |
+| Office (Word/Excel/PowerPoint) → PDF | `/donustur` | ✅ | Sunucu (LibreOffice) |
+
+## Teknoloji
+
+- **Next.js 16** (App Router, standalone çıktı) — tek sunucudan dağıtım
+- **pdf-lib** + **@pdf-lib/fontkit** — PDF oluşturma/düzenleme, Türkçe font gömme
+- **pdf.js** — sayfa önizleme/render (tarayıcıda)
+- **tesseract.js** — OCR (tarayıcıda)
+- **dnd-kit** — sürükle-bırak sayfa sıralama
+- **LibreOffice** — Office→PDF dönüştürme (yalnızca sunucu)
+
+> **Türkçe karakter notu:** PDF'e metin yazan işlemler (açıklama, form) ğ, ş, İ,
+> ı gibi karakterleri doğru göstermek için `public/fonts/DejaVuSans.ttf` fontunu
+> gömer. Bu dosyanın dağıtımda bulunması gerekir.
+
+## Geliştirme
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Kurum sunucusuna dağıtım (on-premise)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Uygulama `output: "standalone"` ile derlenir; internet bağımlılığı yoktur.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run build
+```
 
-## Learn More
+Derleme sonrası sunucuya kopyalanacaklar:
 
-To learn more about Next.js, take a look at the following resources:
+- `.next/standalone/`  (bağımsız sunucu — `server.js` içerir)
+- `.next/static/`  → `.next/standalone/.next/static/` altına
+- `public/`  → `.next/standalone/public/` altına (font ve worker dosyaları için gerekli)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Sunucuda çalıştırma (Windows / Linux, Node.js 18+):
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+node .next/standalone/server.js
+```
 
-## Deploy on Vercel
+Varsayılan port 3000. Değiştirmek için: `PORT=8080 node server.js`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Windows servis olarak (öneri)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Kalıcı çalışması için [NSSM](https://nssm.cc/) veya `pm2` ile servis yapın:
+
+```bash
+npm i -g pm2
+pm2 start .next/standalone/server.js --name pdf-duzenleyici
+pm2 save
+```
+
+Ardından kurum DNS'inde `pdf.kurumadi.local` gibi bir kayıt açıp tüm personelin
+tarayıcıdan erişmesi sağlanır. Güncelleme tek noktadan yapılır.
+
+### Office→PDF için LibreOffice
+
+`/donustur` özelliği sunucuda LibreOffice gerektirir:
+
+1. Sunucuya [LibreOffice](https://www.libreoffice.org/download/download/) kurun.
+2. `soffice` PATH'te değilse `SOFFICE_PATH` ortam değişkenini ayarlayın:
+   - Windows: `C:\Program Files\LibreOffice\program\soffice.exe`
+   - Linux: `/usr/bin/soffice`
+
+LibreOffice kurulu değilse uygulama çalışır; yalnızca bu özellik kullanıcıya
+"LibreOffice bulunamadı" uyarısı verir.
+
+### Tam çevrimdışı OCR
+
+OCR dil modelleri varsayılan olarak CDN'den indirilir. İnternet erişimi olmayan
+bir ağ için `tur.traineddata` / `eng.traineddata` dosyaları kurum sunucusunda
+barındırılıp `createWorker` çağrısına `langPath` verilerek yönlendirilmelidir
+(`src/app/ocr/page.tsx`).
+
+## Mimari notu
+
+Sayfa düzenleme, açıklama/imza, form ve OCR işlemleri **kullanıcının
+tarayıcısında** çalışır — PDF dosyası sunucuya hiç gitmez. Bu, kurumsal belge
+gizliliği için en güvenli yaklaşımdır. Sunucu yalnızca uygulamayı (HTML/JS) sunar
+ve istisnai olarak Office→PDF dönüştürmeyi yapar.
