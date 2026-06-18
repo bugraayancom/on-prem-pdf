@@ -190,6 +190,31 @@ export async function extractTextItems(
   };
 }
 
+/**
+ * Tüm sayfaların metin parçalarını çıkarır (render etmeden — hızlı).
+ * Her sayfa için, extractTextItems ile AYNI sıra ve filtreyle metin dizisi döner;
+ * böylece i. parçanın id'si = i olur (arama için indeks oluşturmada kullanılır).
+ */
+export async function extractAllText(data: ArrayBuffer): Promise<string[][]> {
+  const pdfjs = await getPdfjs();
+  const loadingTask = pdfjs.getDocument({ data: data.slice(0) });
+  const doc = await loadingTask.promise;
+  const out: string[][] = [];
+  for (let i = 0; i < doc.numPages; i++) {
+    const page = await doc.getPage(i + 1);
+    const content = await page.getTextContent();
+    const strs: string[] = [];
+    for (const raw of content.items) {
+      if (!("str" in raw) || !raw.str.trim()) continue;
+      strs.push(raw.str);
+    }
+    out.push(strs);
+    page.cleanup();
+  }
+  await loadingTask.destroy();
+  return out;
+}
+
 /** Tüm sayfaları JPEG'e render eder (sıkıştırma için). Belge bir kez açılır. */
 export async function renderAllPagesToJpeg(
   data: ArrayBuffer,

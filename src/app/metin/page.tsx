@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,9 +9,17 @@ import {
   AlertCircle,
   Type,
   RotateCcw,
+  Search,
+  ArrowUp,
+  ArrowDown,
+  X,
 } from "lucide-react";
 import Dropzone from "@/components/Dropzone";
-import { extractTextItems, type TextItem } from "@/lib/pdf/pdfjs";
+import {
+  extractTextItems,
+  extractAllText,
+  type TextItem,
+} from "@/lib/pdf/pdfjs";
 import { bakeTextEdits, type TextEdit } from "@/lib/pdf/textedit";
 import { downloadBytes } from "@/lib/pdf/ops";
 import { pdfErrorMessage } from "@/lib/pdf/errors";
@@ -33,6 +41,34 @@ export default function MetinPage() {
   // page -> orijinal items (damgalama için pdf koordinatları)
   const itemsByPage = useRef<Record<number, TextItem[]>>({});
 
+  // Arama
+  const [query, setQuery] = useState("");
+  const [allText, setAllText] = useState<string[][]>([]);
+  const [activeMatch, setActiveMatch] = useState(0);
+
+  const norm = (s: string) => s.toLocaleLowerCase("tr-TR");
+
+  // Belge geneli eşleşmeleri hesaplar: { page, id }
+  const computeMatches = useCallback(
+    (qRaw: string) => {
+      const q = norm(qRaw.trim());
+      if (!q) return [] as { page: number; id: number }[];
+      const res: { page: number; id: number }[] = [];
+      allText.forEach((strs, p) =>
+        strs.forEach((s, id) => {
+          if (norm(s).includes(q)) res.push({ page: p, id });
+        }),
+      );
+      return res;
+    },
+    [allText],
+  );
+
+  const matches = useMemo(
+    () => computeMatches(query),
+    [computeMatches, query],
+  );
+
   const load = useCallback(async (files: File[]) => {
     const f = files[0];
     if (!f) return;
@@ -43,9 +79,15 @@ export default function MetinPage() {
       const n = await getPdfPageCount(buf);
       itemsByPage.current = {};
       setEdits({});
+      setQuery("");
+      setAllText([]);
       setBytes(buf);
       setNumPages(n);
       setPage(0);
+      // Arama indeksi (render etmeden tüm sayfaların metni)
+      extractAllText(buf)
+        .then(setAllText)
+        .catch(() => {});
     } catch (e) {
       setError(pdfErrorMessage(e));
     }
@@ -92,6 +134,30 @@ export default function MetinPage() {
     (acc, p) => acc + Object.keys(p).length,
     0,
   );
+
+  const goToMatch = (idx: number) => {
+    if (!matches.length) return;
+    const i = ((idx % matches.length) + matches.length) % matches.length;
+    setActiveMatch(i);
+    const m = matches[i];
+    if (m.page !== page) setPage(m.page);
+  };
+
+  const onSearchChange = (v: string) => {
+    setQuery(v);
+    setActiveMatch(0);
+    const ms = computeMatches(v);
+    if (ms.length && ms[0].page !== page) setPage(ms[0].page);
+  };
+
+  // Aktif eşleşmeyi görünüme kaydır (sayfa render olduktan sonra)
+  useEffect(() => {
+    if (loadingPage || !matches.length) return;
+    const m = matches[activeMatch];
+    if (!m || m.page !== page) return;
+    const el = document.getElementById(`mitem-${m.id}`);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [activeMatch, items, loadingPage, page, matches]);
 
   const save = async () => {
     if (!bytes) return;
@@ -166,6 +232,52 @@ export default function MetinPage() {
             title="Düzenlenen metnin rengi"
           />
         </label>
+
+        {/* Arama */}
+        <div className="flex items-center gap-1 rounded-lg border bg-card pl-2 pr-1 h-9">
+          <Search size={15} className="text-muted shrink-0" />
+          <input
+            value={query}
+            onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter")
+                goToMatch(activeMatch + (e.shiftKey ? -1 : 1));
+            }}
+            placeholder="Kelime ara…"
+            className="w-32 sm:w-44 text-sm bg-transparent outline-none"
+          />
+          {query && (
+            <>
+              <span className="text-xs text-muted tabular-nums px-1 whitespace-nowrap">
+                {matches.length ? `${activeMatch + 1}/${matches.length}` : "0"}
+              </span>
+              <button
+                onClick={() => goToMatch(activeMatch - 1)}
+                disabled={!matches.length}
+                className="p-1 rounded hover:bg-slate-100 disabled:opacity-30"
+                title="Önceki (Shift+Enter)"
+              >
+                <ArrowUp size={14} />
+              </button>
+              <button
+                onClick={() => goToMatch(activeMatch + 1)}
+                disabled={!matches.length}
+                className="p-1 rounded hover:bg-slate-100 disabled:opacity-30"
+                title="Sonraki (Enter)"
+              >
+                <ArrowDown size={14} />
+              </button>
+              <button
+                onClick={() => onSearchChange("")}
+                className="p-1 rounded hover:bg-slate-100"
+                title="Temizle"
+              >
+                <X size={14} />
+              </button>
+            </>
+          )}
+        </div>
+
         <div className="flex-1" />
         <span className="text-xs text-muted hidden sm:block">
           {changedCount > 0 ? `${changedCount} değişiklik` : "Değişiklik yok"}
@@ -229,9 +341,23 @@ export default function MetinPage() {
           {!loadingPage &&
             items.map((it) => {
               const changed = isChanged(it);
+              const q = norm(query.trim());
+              const isMatch = !!q && norm(it.str).includes(q);
+              const isActive =
+                isMatch &&
+                matches[activeMatch]?.page === page &&
+                matches[activeMatch]?.id === it.id;
+              const bg = isActive
+                ? "rgba(251,146,60,0.5)"
+                : isMatch
+                  ? "rgba(253,224,71,0.5)"
+                  : changed
+                    ? "#fffbeb"
+                    : "rgba(255,255,255,0.01)";
               return (
                 <div
                   key={it.id}
+                  id={`mitem-${it.id}`}
                   className="group absolute"
                   style={{
                     left: it.screen.left,
@@ -251,10 +377,10 @@ export default function MetinPage() {
                       padding: "0 1px",
                       border: changed
                         ? "1px solid var(--primary)"
-                        : "1px solid transparent",
-                      background: changed
-                        ? "#fffbeb"
-                        : "rgba(255,255,255,0.01)",
+                        : isActive
+                          ? "1px solid #ea580c"
+                          : "1px solid transparent",
+                      background: bg,
                       color: changed ? color : "transparent",
                       caretColor: "var(--primary)",
                       outline: "none",
@@ -277,9 +403,9 @@ export default function MetinPage() {
       </div>
 
       <p className="text-center text-xs text-muted mt-4">
-        Metnin üzerine gelip tıklayın ve düzenleyin. Değiştirdiğiniz parçalar sarı
-        ile işaretlenir. Kaydederken orijinal metin beyazla kapatılıp yenisi
-        yazılır.
+        Üstteki arama kutusuyla kelimeyi bulun (Enter: sonraki, Shift+Enter:
+        önceki), eşleşmeler sarı ile vurgulanır. Metne tıklayıp düzenleyin;
+        kaydederken orijinal metin beyazla kapatılıp yenisi yazılır.
       </p>
     </div>
   );
