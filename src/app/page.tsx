@@ -8,6 +8,9 @@ import {
   PenLine,
   FileSignature,
   FileType,
+  Minimize2,
+  Stamp,
+  Type,
 } from "lucide-react";
 
 type Tool = {
@@ -41,6 +44,20 @@ const tools: Tool[] = [
     ready: true,
   },
   {
+    href: "/sikistir",
+    title: "PDF Sıkıştır",
+    desc: "Dosya boyutunu küçült — e-posta ekleri ve arşivleme için ideal.",
+    icon: <Minimize2 />,
+    ready: true,
+  },
+  {
+    href: "/filigran",
+    title: "Filigran & Sayfa No",
+    desc: "Her sayfaya filigran (GİZLİ vb.) ve sayfa numarası ekle.",
+    icon: <Stamp />,
+    ready: true,
+  },
+  {
     href: "/ocr",
     title: "Metne Çevir (OCR)",
     desc: "Taranmış belgelerdeki yazıyı seçilebilir/aranabilir metne dönüştür.",
@@ -52,6 +69,13 @@ const tools: Tool[] = [
     title: "Resimden PDF",
     desc: "JPG / PNG görselleri tek bir PDF belgesine dönüştür.",
     icon: <ImageIcon />,
+    ready: true,
+  },
+  {
+    href: "/metin",
+    title: "Metni Düzenle",
+    desc: "PDF içindeki mevcut metni doğrudan düzenle ve kaydet.",
+    icon: <Type />,
     ready: true,
   },
   {

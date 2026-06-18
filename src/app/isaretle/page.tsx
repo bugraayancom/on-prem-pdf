@@ -11,6 +11,7 @@ import {
   Download,
   Trash2,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 import Dropzone from "@/components/Dropzone";
 import { renderPageImage } from "@/lib/pdf/pdfjs";
@@ -20,6 +21,7 @@ import {
   type PageGeometry,
 } from "@/lib/pdf/annotate";
 import { downloadBytes } from "@/lib/pdf/ops";
+import { pdfErrorMessage } from "@/lib/pdf/errors";
 
 type Tool = "select" | "text" | "highlight" | "sign";
 let aid = 0;
@@ -37,6 +39,7 @@ export default function IsaretlePage() {
   const [color, setColor] = useState("#dc2626");
   const [size, setSize] = useState(18);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [loadingPage, setLoadingPage] = useState(false);
   const [tempStroke, setTempStroke] = useState<{ x: number; y: number }[] | null>(
     null,
@@ -55,14 +58,19 @@ export default function IsaretlePage() {
   const loadFile = useCallback(async (files: File[]) => {
     const f = files[0];
     if (!f) return;
-    const buf = await f.arrayBuffer();
-    const { getPdfPageCount } = await import("@/lib/pdf/pdfjs");
-    const n = await getPdfPageCount(buf);
-    geo.current = {};
-    setBytes(buf);
-    setNumPages(n);
-    setPage(0);
-    setAnnos([]);
+    setError(null);
+    try {
+      const buf = await f.arrayBuffer();
+      const { getPdfPageCount } = await import("@/lib/pdf/pdfjs");
+      const n = await getPdfPageCount(buf);
+      geo.current = {};
+      setBytes(buf);
+      setNumPages(n);
+      setPage(0);
+      setAnnos([]);
+    } catch (e) {
+      setError(pdfErrorMessage(e));
+    }
   }, []);
 
   // Sayfa değişince render et
@@ -187,12 +195,25 @@ export default function IsaretlePage() {
   const removeAnno = (id: string) =>
     setAnnos((a) => a.filter((z) => z.id !== id));
 
+  const editText = (id: string) => {
+    const a = annos.find((z) => z.id === id);
+    if (a?.type !== "text") return;
+    const t = prompt("Metni düzenleyin:", a.text);
+    if (t !== null)
+      setAnnos((arr) =>
+        arr.map((x) => (x.id === id && x.type === "text" ? { ...x, text: t } : x)),
+      );
+  };
+
   const save = async () => {
     if (!bytes) return;
     setBusy(true);
+    setError(null);
     try {
       const out = await bakeAnnotations(bytes, annos, geo.current);
       downloadBytes(out, "isaretli.pdf");
+    } catch (e) {
+      setError(pdfErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -213,6 +234,12 @@ export default function IsaretlePage() {
           label="PDF yükleyin"
           hint="Tek dosya"
         />
+        {error && (
+          <div className="mt-4 flex items-start gap-2 rounded-lg border bg-red-50 text-red-800 p-3 text-sm">
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
       </div>
     );
   }
@@ -281,6 +308,13 @@ export default function IsaretlePage() {
         </button>
       </div>
 
+      {error && (
+        <div className="mb-3 flex items-start gap-2 rounded-lg border bg-red-50 text-red-800 p-3 text-sm">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       {/* Sayfa gezinme */}
       <div className="flex items-center justify-center gap-3 mb-3 text-sm">
         <button
@@ -347,6 +381,7 @@ export default function IsaretlePage() {
                   <div
                     key={a.id}
                     onPointerDown={(e) => startDrag(e, a.id)}
+                    onDoubleClick={() => editText(a.id)}
                     className="absolute group select-none"
                     style={{
                       left: a.x,
@@ -439,7 +474,8 @@ export default function IsaretlePage() {
 
       <p className="text-center text-xs text-muted mt-4">
         İpucu: &quot;İmza / Çizim&quot; ile fareyle (veya dokunarak) imzanızı
-        çizin. &quot;Seç / Taşı&quot; ile metin ve vurguları taşıyabilirsiniz.
+        çizin. &quot;Seç / Taşı&quot; ile metin ve vurguları taşıyın; metne çift
+        tıklayarak düzenleyebilirsiniz.
       </p>
     </div>
   );

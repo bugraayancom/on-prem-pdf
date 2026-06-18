@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { writeFile, readFile, mkdtemp, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 
 const execAsync = promisify(exec);
@@ -38,7 +39,10 @@ export async function POST(req: NextRequest) {
   try {
     await writeFile(inputPath, Buffer.from(await file.arrayBuffer()));
 
-    const cmd = `"${sofficeCmd()}" --headless --convert-to pdf --outdir "${dir}" "${inputPath}"`;
+    // Her istek için ayrı LibreOffice kullanıcı profili. Aksi halde eşzamanlı
+    // dönüştürmeler tek profil kilidi nedeniyle çakışır/başarısız olur.
+    const profileUrl = pathToFileURL(join(dir, "profile")).href;
+    const cmd = `"${sofficeCmd()}" --headless -env:UserInstallation=${profileUrl} --convert-to pdf --outdir "${dir}" "${inputPath}"`;
     await execAsync(cmd, { timeout: 120000 });
 
     const produced = (await readdir(dir)).find((f) => f.endsWith(".pdf"));

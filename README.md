@@ -10,11 +10,18 @@ Yalnızca Office→PDF dönüştürme sunucuda (kurum ağında) yapılır.
 | Araç | Sayfa | Durum | Çalışma yeri |
 |------|-------|-------|--------------|
 | Sayfa düzenle (birleştir / böl / sırala / döndür / sil) | `/duzenle` | ✅ | Tarayıcı |
+| Metni düzenle (mevcut PDF metnini değiştir) | `/metin` | ✅ | Tarayıcı |
 | Açıklama & İmza (metin, vurgu, el imzası) | `/isaretle` | ✅ | Tarayıcı |
 | Form doldurma (AcroForm) | `/form` | ✅ | Tarayıcı |
+| PDF sıkıştır | `/sikistir` | ✅ | Tarayıcı |
+| Filigran & sayfa numarası | `/filigran` | ✅ | Tarayıcı |
 | Metne çevir (OCR — Türkçe + İngilizce) | `/ocr` | ✅ | Tarayıcı |
 | Resimden PDF (JPG/PNG → PDF) | `/resimden-pdf` | ✅ | Tarayıcı |
 | Office (Word/Excel/PowerPoint) → PDF | `/donustur` | ✅ | Sunucu (LibreOffice) |
+
+> **Not:** Tüm yükleme akışları bozuk/parola korumalı/yanlış tür dosyalara karşı
+> kullanıcıya anlaşılır hata mesajı gösterir. PDF sıkıştırma sayfaları görsele
+> çevirir (metin seçilebilirliği kaybolur), taranmış/büyük belgelerde idealdir.
 
 ## Teknoloji
 

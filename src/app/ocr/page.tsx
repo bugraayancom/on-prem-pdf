@@ -1,20 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Copy, Download, ScanText } from "lucide-react";
+import { Loader2, Copy, Download, ScanText, AlertCircle } from "lucide-react";
 import Dropzone from "@/components/Dropzone";
 import { renderPageToCanvas, getPdfPageCount } from "@/lib/pdf/pdfjs";
+import { pdfErrorMessage } from "@/lib/pdf/errors";
 
 export default function OcrPage() {
   const [text, setText] = useState("");
   const [progress, setProgress] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   const run = async (incoming: File[]) => {
     const file = incoming[0];
     if (!file) return;
     setFileName(file.name.replace(/\.[^.]+$/, ""));
     setText("");
+    setError(null);
     setProgress("Hazırlanıyor…");
 
     const { createWorker } = await import("tesseract.js");
@@ -49,6 +52,8 @@ export default function OcrPage() {
       }
 
       setText(result.trim());
+    } catch (e) {
+      setError(pdfErrorMessage(e));
     } finally {
       await worker.terminate();
       setProgress(null);
@@ -88,6 +93,13 @@ export default function OcrPage() {
       {progress && (
         <div className="mt-4 flex items-center gap-2 text-sm text-primary">
           <Loader2 className="animate-spin" size={16} /> {progress}
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-4 flex items-start gap-2 rounded-lg border bg-red-50 text-red-800 p-3 text-sm">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 

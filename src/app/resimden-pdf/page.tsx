@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Download, Image as ImageIcon, X } from "lucide-react";
+import { Loader2, Download, Image as ImageIcon, X, AlertCircle } from "lucide-react";
 import Dropzone from "@/components/Dropzone";
 import { imagesToPdf, downloadBytes } from "@/lib/pdf/ops";
 
@@ -11,11 +11,18 @@ let c = 0;
 export default function ResimdenPdfPage() {
   const [images, setImages] = useState<Img[]>([]);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const add = async (files: File[]) => {
+    setError(null);
     const next: Img[] = [];
+    const skipped: string[] = [];
     for (const f of files) {
-      if (!f.type.startsWith("image/")) continue;
+      // pdf-lib yalnızca JPG ve PNG gömebilir.
+      if (f.type !== "image/jpeg" && f.type !== "image/png") {
+        skipped.push(f.name);
+        continue;
+      }
       const bytes = await f.arrayBuffer();
       next.push({
         id: `img-${c++}`,
@@ -25,6 +32,10 @@ export default function ResimdenPdfPage() {
       });
     }
     setImages((p) => [...p, ...next]);
+    if (skipped.length)
+      setError(
+        `Yalnızca JPG ve PNG desteklenir. Atlananlar: ${skipped.join(", ")}`,
+      );
   };
 
   const remove = (id: string) =>
@@ -33,11 +44,14 @@ export default function ResimdenPdfPage() {
   const create = async () => {
     if (!images.length) return;
     setBusy(true);
+    setError(null);
     try {
       const bytes = await imagesToPdf(
         images.map((i) => ({ bytes: i.bytes, type: i.type })),
       );
       downloadBytes(bytes, "resimlerden-belge.pdf");
+    } catch {
+      setError("Görseller PDF'e dönüştürülemedi. Dosyalar bozuk olabilir.");
     } finally {
       setBusy(false);
     }
@@ -56,11 +70,18 @@ export default function ResimdenPdfPage() {
       </div>
 
       <Dropzone
-        accept="image/*"
+        accept="image/jpeg,image/png"
         onFiles={add}
         label="Görselleri buraya sürükleyin veya tıklayıp seçin"
         hint="JPG, PNG — birden fazla seçebilirsiniz"
       />
+
+      {error && (
+        <div className="mt-4 flex items-start gap-2 rounded-lg border bg-red-50 text-red-800 p-3 text-sm">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {images.length > 0 && (
         <>

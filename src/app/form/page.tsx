@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Download, FileSignature } from "lucide-react";
+import { Loader2, Download, FileSignature, AlertCircle } from "lucide-react";
 import Dropzone from "@/components/Dropzone";
 import { readForm, fillForm, type FormField } from "@/lib/pdf/forms";
 import { downloadBytes } from "@/lib/pdf/ops";
+import { pdfErrorMessage } from "@/lib/pdf/errors";
 
 export default function FormPage() {
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
@@ -12,15 +13,21 @@ export default function FormPage() {
   const [flatten, setFlatten] = useState(true);
   const [busy, setBusy] = useState(false);
   const [noForm, setNoForm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = async (files: File[]) => {
     const f = files[0];
     if (!f) return;
-    const buf = await f.arrayBuffer();
-    const found = await readForm(buf);
-    setBytes(buf);
-    setFields(found);
-    setNoForm(found.length === 0);
+    setError(null);
+    try {
+      const buf = await f.arrayBuffer();
+      const found = await readForm(buf);
+      setBytes(buf);
+      setFields(found);
+      setNoForm(found.length === 0);
+    } catch (e) {
+      setError(pdfErrorMessage(e));
+    }
   };
 
   const update = (i: number, value: string | boolean) =>
@@ -33,9 +40,12 @@ export default function FormPage() {
   const save = async () => {
     if (!bytes) return;
     setBusy(true);
+    setError(null);
     try {
       const out = await fillForm(bytes, fields, flatten);
       downloadBytes(out, "doldurulmus-form.pdf");
+    } catch (e) {
+      setError(pdfErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -59,6 +69,13 @@ export default function FormPage() {
           label="Form içeren PDF yükleyin"
           hint="Tek dosya"
         />
+      )}
+
+      {error && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg border bg-red-50 text-red-800 p-3 text-sm">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
       )}
 
       {noForm && (

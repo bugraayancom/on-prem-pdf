@@ -21,6 +21,7 @@ import {
   FileDown,
   Plus,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 import Dropzone from "@/components/Dropzone";
 import SortablePage from "@/components/SortablePage";
@@ -31,6 +32,7 @@ import {
   type PageItem,
   type SourceFile,
 } from "@/lib/pdf/ops";
+import { pdfErrorMessage } from "@/lib/pdf/errors";
 
 let idCounter = 0;
 const uid = (p: string) => `${p}-${Date.now()}-${idCounter++}`;
@@ -41,6 +43,7 @@ export default function DuzenlePage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -48,29 +51,45 @@ export default function DuzenlePage() {
 
   const addFiles = useCallback(async (incoming: File[]) => {
     setLoading(true);
+    setError(null);
+    const failed: string[] = [];
+    let added = 0;
     try {
       for (const file of incoming) {
-        if (!file.name.toLowerCase().endsWith(".pdf")) continue;
-        const bytes = await file.arrayBuffer();
-        const fileId = uid("file");
-        const source: SourceFile = { id: fileId, name: file.name, bytes };
-
-        const preview = await loadPdfForPreview(bytes);
-        const newPages: PageItem[] = [];
-        for (let i = 0; i < preview.numPages; i++) {
-          const thumb = await preview.getThumbnail(i);
-          newPages.push({
-            id: uid("pg"),
-            fileId,
-            sourcePageIndex: i,
-            rotation: 0,
-            thumbnail: thumb,
-          });
+        if (!file.name.toLowerCase().endsWith(".pdf")) {
+          failed.push(`${file.name} (PDF değil)`);
+          continue;
         }
-        await preview.destroy();
+        try {
+          const bytes = await file.arrayBuffer();
+          const fileId = uid("file");
+          const source: SourceFile = { id: fileId, name: file.name, bytes };
 
-        setFiles((f) => ({ ...f, [fileId]: source }));
-        setPages((p) => [...p, ...newPages]);
+          const preview = await loadPdfForPreview(bytes);
+          const newPages: PageItem[] = [];
+          for (let i = 0; i < preview.numPages; i++) {
+            const thumb = await preview.getThumbnail(i);
+            newPages.push({
+              id: uid("pg"),
+              fileId,
+              sourcePageIndex: i,
+              rotation: 0,
+              thumbnail: thumb,
+            });
+          }
+          await preview.destroy();
+
+          setFiles((f) => ({ ...f, [fileId]: source }));
+          setPages((p) => [...p, ...newPages]);
+          added++;
+        } catch (e) {
+          failed.push(`${file.name}: ${pdfErrorMessage(e)}`);
+        }
+      }
+      if (failed.length) {
+        setError(
+          (added ? "Bazı dosyalar eklenemedi — " : "") + failed.join(" · "),
+        );
       }
     } finally {
       setLoading(false);
@@ -162,6 +181,13 @@ export default function DuzenlePage() {
           birden çok dosyayı birleştirin. Tüm işlemler tarayıcınızda yapılır.
         </p>
       </div>
+
+      {error && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg border bg-red-50 text-red-800 p-3 text-sm">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {pages.length === 0 ? (
         <Dropzone
